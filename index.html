@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>赛博温室 V18.0 破晓版</title>
+  <style>
+    /* ================= 视觉核心 & 刘海精准适配 ================= */
+    :root { --ios-blue: #007aff; --wechat-green: #07c160; --glass: rgba(255, 255, 255, 0.4); }
+    body { margin: 0; background: #000; font-family: -apple-system, sans-serif; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    #iphone-shell { width: 360px; height: 760px; background: #000; border-radius: 55px; padding: 12px; position: relative; border: 4px solid #333; transform: scale(0.9); flex-shrink: 0; box-shadow: 0 40px 100px rgba(0,0,0,0.8); }
+    #screen { width: 100%; height: 100%; background: #a6c1ee; background-size: cover; background-position: center; border-radius: 42px; position: relative; overflow: hidden; transition: 0.5s; }
+    
+    /* 🌫️ 情感起雾特效 */
+    #mood-fog { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 9000; display: flex; align-items: center; justify-content: center; transition: 1.5s; pointer-events: none; opacity: 0; }
+    #mood-fog.active { opacity: 1; pointer-events: auto; }
+    .fog-glass { position: absolute; width: 100%; height: 100%; background: rgba(200, 210, 220, 0.85); backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px); }
+    .fog-content { position: relative; z-index: 9001; text-align: center; color: #333; font-weight: bold; }
+
+    /* 🛡️ 状态栏与灵动岛 (支持外卖倒计时) */
+    #status-bar { position: absolute; top: 0; width: 100%; display: flex; justify-content: space-between; align-items: flex-start; padding: 14px 25px; font-weight: bold; font-size: 13px; z-index: 9999; pointer-events: none; box-sizing: border-box; }
+    .sb-side { width: 50px; display: flex; }
+    .sb-right { justify-content: flex-end; letter-spacing: 2px; }
+    #dynamic-island { width: 100px; height: 30px; background: #000; border-radius: 20px; transition: 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; white-space: nowrap; overflow: hidden; padding: 0 10px; box-sizing: border-box; z-index: 10000; }
+    #dynamic-island.active { width: 250px; height: 38px; }
+
+    /* 🏠 桌面与微件 (添加天气位置) */
+    #home-screen { display: grid;
+    grid-template-columns: repeat(4, 1fr); gap: 15px 12px; padding: 100px 15px 0; overflow-y: auto; height: 80%; padding-bottom: 100px; }
+    .widget-row { grid-column: span 4; display: flex; gap: 12px; margin-bottom: 5px; }
+    .widget { background: var(--glass); backdrop-filter: blur(20px); border-radius: 22px; padding: 15px; border: 1px solid rgba(255,255,255,0.2); }
+    .profile-widget { flex: 2; display: flex; align-items: center; gap: 12px; }
+    .weather-widget { flex: 1; display: flex; flex-direction: column; justify-content: space-between; font-weight: bold; }
+    
+    .app-icon { width: 60px; height: 60px; border-radius: 15px; background: var(--glass); backdrop-filter: blur(20px); display: flex; align-items: center; justify-content: center; font-size: 30px; border: 1px solid rgba(255,255,255,0.3); }
+    .app-name { font-size: 11px; color: #000; text-align: center; margin-top: 5px; font-weight: 600; text-shadow: 0 1px 2px rgba(255,255,255,0.5); }
+    #dock { position: absolute; bottom: 20px; width: 92%; left: 4%; height: 85px; background: rgba(255,255,255,0.35); backdrop-filter: blur(30px); border-radius: 32px; display: flex; justify-content: space-around; align-items: center; z-index: 1000; }
+
+    /* 📱 App 窗口通用 (彻底避开刘海) */
+    .app-window { width: 100%; height: 100%; position: absolute; top: 0; left: 0; background: #f2f2f7; transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.2, 0, 0, 1); z-index: 2000; display: flex; flex-direction: column; }
+    .app-window.active { transform: translateY(0); }
+    .app-header-safe { padding-top: 70px; height: 120px; display: flex; align-items: center; justify-content: space-between; padding-left: 20px; padding-right: 20px; background: #fff; border-bottom: 1px solid #eee; box-sizing: border-box; font-weight: bold; font-size: 17px; z-index: 10; }
+    .config-container { flex: 1; overflow-y: auto; padding: 15px; }
+    .hidden { display: none !important; }
+
+    /* 💬 聊天与 UI 杂项 */
+    .msg-bubble { max-width: 80%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.4; margin-bottom: 10px; word-wrap: break-word; }
+    .ai-msg { background: #fff; align-self: flex-start; }
+    .user-msg { background: var(--wechat-green); color: #000; align-self: flex-end; }
+    .shop-card { background: #fff; border-radius: 12px; padding: 15px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    .spinning { animation: spin 4s linear infinite; }
+  </style>
+</head>
+<body>
+  <div id="iphone-shell">
+    <div id="screen">
+      <div id="mood-fog"><div class="fog-glass"></div><div class="fog-content"><div>🌧️ 侦测到负面情绪，屏幕已起雾</div><button onclick="comfortAI()" style="margin-top:20px;padding:85p25px;border-radius:20px;border:none;background:#fff;color:var(--ios-blue);font-weight:bold;">哄哄它</button></div></div>
+      
+      <div id="status-bar">
+        <div class="sb-side"><span id="time-txt">00:00</span></div>
+        <div id="dynamic-island"></div>
+        <div class="sb-side sb-right">📶🔋</div>
+      </div>
+      
+      <div id="home-screen">
+        <div class="widget-row">
+          <div class="widget profile-widget"><div style="font-size:40px;">🌻</div>🐱🐾<div><div id="p-n" style="font-size:16px;font-weight:bold;">管理员k</div><div id="p-s" style="font-size:11px;opacity:0.7;">V18.0 破晓态</div></div></div>
+          <div class="widget weather-widget"><div style="font-size:22px;">🌤️ <span style="font-size:16px;">28°C</span></div><div style="font-size:12px;opacity:0.8;">📍新加坡</div><div id="date-txt" style="font-size:10px;margin-top:2px;">3月8日 周日</div></div>
+        </div>
+        
+        <div onclick="openApp('wechat')" class="app-btn"><div class="app-icon">💬</div><div class="app-name">WeChat</div></div>
+        <div onclick="openApp('ai-manager')" class="app-btn"><div class="app-icon">🧠</div><div class="app-name">AI 管理</div></div>
+        <div onclick="openApp('photos')" class="app-btn"><div class="app-icon">🖼️</div><div class="app-name">相册</div></div>
+        <div onclick="openApp('forum')" class="app-btn"><div class="app-icon">🪐</div><div class="app-name">论坛</div></div>
+        
+        <div onclick="openApp('calendar')" class="app-btn"><div class="app-icon" style="background:#fff;color:#ff3b30;">📅</div><div class="app-name">日历</div></div>
+        <div onclick="openApp('notes')" class="app-btn"><div class="app-icon">📝</div><div class="app-name">双向便签</div></div>
+        <div onclick="openApp('topology')" class="app-btn"><div class="app-icon">🕸️</div><div class="app-name">拓扑</div></div>
+        <div onclick="openApp('settings')" class="app-btn"><div class="app-icon">⚙️</div><div class="app-name">设置</div></div>
+        
+        <div onclick="openApp('shop')" class="app-btn"><div class="app-icon">🛍️</div><div class="app-name">外卖购物</div></div>
+        <div onclick="openApp('worldbook')" class="app-btn"><div class="app-icon">📖</div><div class="app-name">世界书</div></div>
+        <div onclick="openApp('music')" class="app-btn"><div class="app-icon">🎵</div><div class="app-name">音乐</div></div>
+      </div>
+
+      <div id="dock">
+        <div class="app-icon" onclick="openApp('phone')">📞</div>
+        <div class="app-icon" onclick="openApp('browser')">🧭</div>
+        <div class="app-icon" onclick="openApp('camera'); startCam();">📷</div>
+      </div>
+
+      <div id="wechat-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('wechat')">⟨ 返回</div><div>微信</div><div onclick="openApp('ai-manager')" style="font-size:24px;">⊕</div></div>
+        <div id="wc-list" class="config-container" style="background:#fff;padding:0;"></div>
+      </div>
+
+      <div id="chat-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('chat')">⟨ 列表</div><div id="chat-title">AI 助手</div><div onclick="openApp('ai-manager')">⚙️</div></div>
+                <div id="chat-content" style="flex:1;overflow-y:auto;padding:15px;background:#ededed;display:flex;flex-direction:column;"></div>
+        <div style="background:#f7f7f7;border-top:1px solid #ddd;padding-bottom:30px;">
+          <div style="display:flex;gap:10px;padding:10px;align-items:center;">
+            <span style="font-size:26px;">😊</span>
+            <input id="chat-in" type="text" style="flex:1;padding:10px;border-radius:8px;border:1px solid #ddd;outline:none;">
+            <span onclick="toggleP()" style="font-size:26px;cursor:pointer;">➕</span>
+            <button onclick="sendMsg()" style="background:var(--wechat-green);color:#fff;border:none;padding:8px 18px;border-radius:6px;font-weight:bold;">发送</button>
+          </div>
+          <div id="plus-menu" class="hidden" style="display:grid;grid-template-columns:repeat(4,1fr);gap:15px;padding:20px;background:#fff;text-align:center;font-size:12px;">
+            <div onclick="sSp('🧧 收到专属红包：88.88 元')"><div style="font-size:30px;background:#f0f0f0;border-radius:12px;padding:10px;margin-bottom:5px;">🧧</div>红包</div>
+            <div onclick="sSp('🎰 【喜相逢】刮出：¥100,000')"><div style="font-size:30px;background:#f0f0f0;border-radius:12px;padding:10px;margin-bottom:5px;">🍀</div>刮刮乐</div>
+            <div onclick="sSp('📍 实时位置：新加坡')"><div style="font-size:30px;background:#f0f0f0;border-radius:12px;padding:10px;margin-bottom:5px;">📍</div>定位</div>
+            <div onclick="sSp('🎧 正在一起听：本地音乐')"><div style="font-size:30px;background:#f0f0f0;border-radius:12px;padding:10px;margin-bottom:5px;">🎵</div>一起听</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ai-manager-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('ai-manager')">取消</div><div>AI 实验室</div><div onclick="saveAI()" style="color:var(--ios-blue);">保存</div></div>
+        <div class="config-container" style="background:#fff;">
+          <label>助手昵称</label><input id="ai-n" type="text" placeholder="名字" style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #eee;border-radius:8px;">
+          <label>头像 Emoji</label><input id="ai-a" type="text" placeholder="🤖" style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #eee;border-radius:8px;">
+          <label>API Base URL</label><input id="ai-u" type="text" placeholder="https://api..." style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #eee;border-radius:8px;">
+          <label>API Key (密钥)</label><input id="ai-k" type="password" placeholder="sk-..." style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #eee;border-radius:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <button onclick="fetchMod()" style="padding:8px 15px;background:var(--ios-blue);color:#fff;border:none;border-radius:6px;">获取模型</button>
+            <select id="ai-m" style="padding:8px;border-radius:6px;border:1px solid #eee;"><option>gpt-4o</option><option>deepseek-v3</option><option>claude-3-5</option></select>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin:15px 0;">
+            <label>流式 <input id="ai-s" type="checkbox" checked></label>
+            <label>Top P <input id="ai-top" type="number" step="0.1" value="1.0" style="width:50px;"></label>
+            <label>Temp <input id="ai-t" type="number" step="0.1" value="0.7" style="width:50px;"></label>
+          </div>
+                    <label>聊天背景图 URL</label>
+          <input id="ai-bg" type="text" placeholder="输入背景图链接 (HTTPS)" style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #eee;border-radius:8px;">
+          <label>气泡 CSS 代码</label><textarea id="ai-css" placeholder="background: pink; color: white;" rows="3" style="width:100%;padding:10px;box-sizing:border-box;border:1px solid #eee;border-radius:8px;"></textarea>
+        </div>
+      </div>
+
+      <div id="forum-app" class="app-window" style="background: #f8f9fa;">
+        <div class="app-header-safe" style="background: #fff; border-bottom: none;">
+          <div class="back-btn" onclick="closeApp('forum')" style="color: #333;">⟨ 返回</div>
+          <div style="font-size: 18px; font-weight: bold;">杂七杂八论坛</div>
+          <div style="width: 40px;"></div>
+        </div>
+
+        <div class="config-container" style="padding: 0;">
+          <div style="padding: 15px; font-weight: bold; color: #888; font-size: 14px; background: #fff;">热门帖子</div>
+          <div id="forum-hot-list" style="background: #fff;"></div>
+
+          <div style="padding: 15px; font-weight: bold; color: #888; font-size: 14px; margin-top: 10px; background: #fff;">最新帖子</div>
+          <div id="forum-latest-list" style="background: #fff; padding-bottom: 80px;"></div>
+        </div>
+
+        <div onclick="togglePostModal(true)" style="position: absolute; right: 20px; bottom: 30px; width: 50px; height: 50px; background: #ff4d6d; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 24px; box-shadow: 0 4px 12px rgba(255,77,109,0.4); z-index: 2100;">+</div>
+
+        <div id="post-modal" class="hidden" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 3000; display: flex; align-items: center; justify-content: center;">
+          <div style="background: #fff; width: 85%; border-radius: 15px; padding: 20px;">
+            <div style="font-weight: bold; margin-bottom: 15px; text-align: center;">发布新帖子</div>
+            <input id="post-title" type="text" placeholder="输入标题..." style="width: 100%; padding: 10px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 10px; outline: none;">
+            <textarea id="post-body" placeholder="写点什么..." rows="4" style="width: 100%; padding: 10px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 15px; outline: none;"></textarea>
+            <div style="display: flex; gap: 10px;">
+              <button onclick="togglePostModal(false)" style="flex: 1; padding: 10px; border: none; background: #f0f0f0; border-radius: 8px;">取消</button>
+              <button onclick="handleNewPost()" style="flex: 1; padding: 10px; border: none; background: #ff4d6d; color: #fff; border-radius: 8px; font-weight: bold;">发布</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="photos-app" class="app-window" style="background:#fff;">
+        <div class="app-header-safe"><div onclick="closeApp('photos')">⟨ 桌面</div><div>相册</div><div onclick="document.getElementById('f-up').click()" style="color:var(--ios-blue);cursor:pointer;">➕</div></div>
+        <input type="file" id="f-up" hidden accept="image/*" onchange="uPhoto(this)">
+        <div id="p-grid" class="config-container" style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;"></div>
+      </div>
+
+      <div id="calendar-app" class="app-window">
+                <div class="app-header-safe">
+          <div class="back-btn" onclick="closeApp('calendar')">⟨ 桌面</div>
+          <div style="display:flex; align-items:center; gap:15px;">
+            <span onclick="changeMonth(-1)" style="cursor:pointer; color:var(--ios-blue); font-size:20px;">❮</span>
+            <div id="cal-title" style="font-size:18px; font-weight:bold;">2026年 3月</div>
+            <span onclick="changeMonth(1)" style="cursor:pointer; color:var(--ios-blue); font-size:20px;">❯</span>
+          </div>
+          <div style="width: 40px;"></div>
+        </div>
+        <div class="config-container" style="background:#fff;">
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-weight:bold;color:#888;margin-bottom:15px;font-size:12px;"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+          <div id="cal-g" style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px 0;text-align:center;font-size:15px;"></div>
+        </div>
+      </div>
+
+      <div id="notes-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('notes')">⟨ 桌面</div><div>双向日记</div><div onclick="syncDiary()" style="color:var(--ios-blue);">同步AI日记</div></div>
+        <div class="config-container" style="display:flex;flex-direction:column;gap:15px;">
+          <div style="background:#fff;padding:15px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.05);">
+            <div style="font-weight:bold;color:var(--ios-blue);margin-bottom:10px;">🤖 AI 的多日日志</div>
+            <textarea id="diary-v" readonly style="width:100%;height:180px;border:none;background:#f9f9f9;font-size:14px;resize:none;outline:none;" placeholder="等待同步 (每日仅限调用密钥一次)..."></textarea>
+          </div>
+          <div style="background:#fff;padding:15px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.05);flex:1;">
+            <div style="font-weight:bold;margin-bottom:10px;">👤 我的随笔</div>
+            <textarea style="width:100%;height:80%;border:none;font-size:15px;outline:none;resize:none;" placeholder="写下今天的想法..."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div id="topology-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('topology')">⟨ 桌面</div><div>动态拓扑</div><div></div></div>
+        <canvas id="topo-c" style="flex:1;background:#000;"></canvas>
+      </div>
+
+      <div id="settings-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('settings')">取消</div><div>系统</div><div onclick="saveSet()" style="color:var(--ios-blue);">保存</div></div>
+        <div class="config-container">          <label>主页壁纸 URL</label><input id="s-bg" type="text" style="width:100%;padding:10px;margin-bottom:15px;box-sizing:border-box;border-radius:8px;border:1px solid #eee;">
+          <label>我的昵称</label><input id="s-n" type="text" style="width:100%;padding:10px;margin-bottom:15px;box-sizing:border-box;border-radius:8px;border:1px solid #eee;">
+          <label>个性签名</label><input id="s-s" type="text" style="width:100%;padding:10px;box-sizing:border-box;border-radius:8px;border:1px solid #eee;">
+        </div>
+      </div>
+
+      <div id="shop-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('shop')">⟨ 桌面</div><div>购物 & 外卖</div><div></div></div>
+        <div class="config-container">
+          <div style="font-weight:bold;margin-bottom:10px;font-size:18px;">美食外卖</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-bottom:20px;">
+            <div class="shop-card"><div style="font-size:35px;">🍕</div><div style="margin:8px 0;">意式披萨</div><button onclick="order('披萨','🛵')" style="background:#000;color:#fff;border:none;padding:5px 15px;border-radius:10px;">点单</button></div>
+            <div class="shop-card"><div style="font-size:35px;">🍣</div><div style="margin:8px 0;">三文鱼寿司</div><button onclick="order('寿司','🛵')" style="background:#000;color:#fff;border:none;padding:5px 15px;border-radius:10px;">点单</button></div>
+          </div>
+          <div style="font-weight:bold;margin-bottom:10px;font-size:18px;">赛博商城</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:15px;">
+            <div class="shop-card"><div style="font-size:35px;">💻</div><div style="margin:8px 0;">显卡阵列</div><button onclick="order('显卡','🛍️')" style="background:#000;color:#fff;border:none;padding:5px 15px;border-radius:10px;">购买</button></div>
+            <div class="shop-card"><div style="font-size:35px;">💊</div><div style="margin:8px 0;">赛博胶囊</div><button onclick="order('胶囊','🛍️')" style="background:#000;color:#fff;border:none;padding:5px 15px;border-radius:10px;">购买</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="worldbook-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('worldbook')">⟨ 桌面</div><div>世界字典</div><div></div></div>
+        <div class="config-container" style="background:#1e1e1e;">
+          <textarea style="width:100%;height:100%;background:transparent;border:none;color:#4ec9b0;font-family:monospace;font-size:14px;resize:none;outline:none;">{
+  "User": "Data Science",
+  "Likes": ["WebGL", "Lottery Scratch-offs"],
+  "Location": "Singapore",
+  "Status": "V18.0 Master"
+}</textarea>
+        </div>
+      </div>
+
+      <div id="music-app" class="app-window" style="background:#111;color:#fff;">
+        <div class="app-header-safe" style="background:transparent;border:none;color:#fff;"><div onclick="closeApp('music')">⟨ 桌面</div><div>本地音乐</div><div></div></div>
+        <div class="config-container" style="display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <input type="file" id="m-up" hidden accept="audio/*" onchange="playLocalMusic(this)">
+          <audio id="m-player" onended="stopMusic()"></audio>
+          <div id="record" style="font-size:150px;text-shadow:0 0 20px rgba(255,255,255,0.2);margin-bottom:30px;">💿</div>
+          <button onclick="document.getElementById('m-up').click()" style="padding:10px 20px;border-radius:20px;border:none;background:#fff;color:#000;font-weight:bold;margin-bottom:15px;">调取手机音乐</button>
+          <div id="m-title" style="color:#aaa;font-size:12px;">未选择音频</div>
+        </div>
+      </div>
+
+      <div id="phone-app" class="app-window" style="background:#fff;">
+        <div class="app-header-safe" style="display:flex; justify-content:space-between; align-items:center;">
+          <div onclick="closeApp('phone')" style="color:var(--ios-blue); width:60px;">⟨ 桌面</div>
+          <div style="display:flex;background:#eee;border-radius:8px;padding:2px;">
+            <div id="t-dial" onclick="swP('d')" style="padding:4px 15px;background:#fff;border-radius:6px;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">拨号</div>
+            <div id="t-cont" onclick="swP('c')" style="padding:4px 15px;border-radius:6px;font-size:13px;color:#666;">联系人</div>
+          </div>
+          <div onclick="toggleContactModal(true)" style="color:var(--ios-blue); font-size:24px; width:60px; text-align:right; font-weight:bold; cursor:pointer;">⊕</div>
+        </div>
+
+        <div id="contact-modal" class="hidden" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 4000; display: flex; align-items: center; justify-content: center;">
+          <div style="background: #fff; width: 80%; border-radius: 15px; padding: 20px; color:#000;">
+            <div style="font-weight: bold; margin-bottom: 15px; text-align: center;">新建联系人</div>
+            <input id="new-c-name" type="text" placeholder="姓名" style="width: 100%; padding: 12px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 10px; outline: none; box-sizing: border-box;">
+            <input id="new-c-emoji" type="text" placeholder="头像 Emoji (如 🦄)" style="width: 100%; padding: 12px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 15px; outline: none; box-sizing: border-box;">
+            <div style="display: flex; gap: 10px;">
+              <button onclick="toggleContactModal(false)" style="flex: 1; padding: 10px; border: none; background: #f5f5f5; border-radius: 8px;">取消</button>
+              <button onclick="addNewContact()" style="flex: 1; padding: 10px; border: none; background: var(--ios-blue); color: #fff; border-radius: 8px; font-weight: bold;">保存</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="p-d" class="config-container" style="text-align:center;">
+          <div id="d-num" style="font-size:40px;height:50px;margin:20px 0;font-weight:bold;letter-spacing:2px; color:#000;"></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:15px 30px;font-size:28px; color:#000;">
+            <div onclick="dn('1')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">1</div>
+            <div onclick="dn('2')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">2</div>
+            <div onclick="dn('3')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">3</div>
+            <div onclick="dn('4')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">4</div>
+            <div onclick="dn('5')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">5</div>
+            <div onclick="dn('6')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">6</div>
+            <div onclick="dn('7')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">7</div>
+            <div onclick="dn('8')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">8</div>
+            <div onclick="dn('9')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">9</div>
+            <div onclick="dn('*')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">*</div>
+            <div onclick="dn('0')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">0</div>
+            <div onclick="dn('#')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">#</div>
+          </div>
+          <div onclick="showIsland('📞 正在拨号...')" style="width:70px;height:70px;background:#34c759;border-radius:50%;margin:20px auto;line-height:70px;color:#fff;font-size:35px;cursor:pointer;">📞</div>
+        </div>
+
+        <div id="p-c" class="config-container hidden" style="padding:0; background:#fff;"></div>
+      </div>
+        <div id="p-d" class="config-container" style="text-align:center;">
+          <div id="d-num" style="font-size:40px;height:50px;margin:20px 0;font-weight:bold;letter-spacing:2px;"></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:15px 30px;font-size:28px;">
+            <div onclick="dn('1')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">1</div>
+            <div onclick="dn('2')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">2</div>
+            <div onclick="dn('3')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">3</div>
+            <div onclick="dn('4')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">4</div>
+            <div onclick="dn('5')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">5</div>
+            <div onclick="dn('6')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">6</div>
+            <div onclick="dn('7')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">7</div>
+            <div onclick="dn('8')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">8</div>
+            <div onclick="dn('9')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">9</div>
+            <div onclick="dn('*')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">*</div>
+            <div onclick="dn('0')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">0</div>
+            <div onclick="dn('#')" style="background:#f2f2f7;border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;">#</div>
+          </div>
+          <div
+          style="display:flex;justify-content:space-around;margin-top:20px;align-items:center;">
+            <div style="width:50px;"></div>
+            <div onclick="callN()" style="width:70px;height:70px;background:#34c759;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:35px;">📞</div>
+            <div onclick="document.getElementById('d-num').innerText=''" style="width:50px;color:#888;">清除</div>
+          </div>
+        </div>
+        <div id="p-c" class="config-container hidden" style="padding:0;"></div>
+      </div>
+
+      <div id="browser-app" class="app-window">
+        <div class="app-header-safe"><div onclick="closeApp('browser')">⟨ 桌面</div><input id="b-url" type="text" placeholder="搜索网络..." style="flex:1;margin:0 10px;padding:8px;border-radius:8px;border:none;background:#eee;outline:none;"><div onclick="doB()" style="color:var(--ios-blue);">前往</div></div>
+        <div class="config-container">
+          <div style="font-weight:bold;margin:10px 0 20px;font-size:18px;">星际引擎</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:20px;text-align:center;font-size:12px;font-weight:bold;">
+            <div onclick="window.open('https://m.baidu.com')"><div style="font-size:35px;background:#fff;border-radius:15px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,0.05);margin-bottom:8px;">🔵</div>Baidu</div>
+            <div onclick="window.open('https://www.google.com')"><div style="font-size:35px;background:#fff;border-radius:15px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,0.05);margin-bottom:8px;">🔍</div>Google</div>
+            <div onclick="window.open('https://github.com')"><div style="font-size:35px;background:#fff;border-radius:15px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,0.05);margin-bottom:8px;">🐈</div>GitHub</div>
+            <div onclick="window.open('https://www.bilibili.com')"><div style="font-size:35px;background:#fff;border-radius:15px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,0.05);margin-bottom:8px;">📺</div>Bilibili</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="camera-app" class="app-window" style="background:#000;">
+        <div class="app-header-safe" style="background:transparent;border:none;color:#fff;"><div onclick="closeApp('camera');stopCam();">⟨ 退出</div><div style="color:#fb0;">HDR</div><div></div></div>
+        <div style="flex:1;position:relative;background:#111;display:flex;align-items:center;">
+          <video id="v-cam" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;"></video>
+          <div id="c-flash" style="position:absolute;top:0;width:100%;height:100%;background:#fff;opacity:0;pointer-events:none;transition:0.1s;"></div>
+        </div>
+        <div style="height:160px;background:#000;display:flex;align-items:center;justify-content:center;gap:45px;">
+          <div id="c-prev" style="width:50px;height:50px;border-radius:10px;background:#333;background-size:cover;"></div>
+          <div onclick="tPhoto()" style="width:75px;height:75px;border:5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;"><div style="width:60px;height:60px;background:#fff;border-radius:50%;"></div></div>
+          <div style="font-size:30px;transform:rotate(90deg);">🔄</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+        /* ================= 核心操作系统 JS ================= */
+    let ais = []; let cur = -1; let camS = null;
+
+    function openApp(id){ document.getElementById(id+'-app').classList.add('active'); if(id==='wechat') rWC(); if(id==='topology') startTopo(); if(id==='calendar') rCal(); }
+    function closeApp(id){ document.getElementById(id+'-app').classList.remove('active'); }
+    function showIsland(m){ const i=document.getElementById('dynamic-island'); i.innerText=m; i.classList.add('active'); setTimeout(()=>i.classList.remove('active'),2500); }
+
+    // 🛍️ 外卖购物灵动岛倒计时闭环
+    function order(item, icon) {
+      const island = document.getElementById('dynamic-island');
+      island.classList.add('active');
+      island.innerHTML = `${icon} ${item} 正在处理/配送中...`;
+      // 模拟4秒后送达并自动关闭
+      setTimeout(() => {
+        island.innerHTML = `✅ ${item} 已送达/发货，请查收`;
+        setTimeout(() => { island.classList.remove('active'); }, 2000);
+      }, 4000);
+    }
+
+    // 🎵 音乐读取本地手机音频
+    function playLocalMusic(input) {
+      const file = input.files[0];
+      if(!file) return;
+      const audioUrl = URL.createObjectURL(file);
+      const player = document.getElementById('m-player');
+      player.src = audioUrl;
+      player.play();
+      document.getElementById('m-title').innerText = file.name;
+      document.getElementById('record').classList.add('spinning');
+      showIsland("🎵 正在播放本地音乐");
+    }
+    function stopMusic() { document.getElementById('record').classList.remove('spinning'); }
+
+    // 🤖 AI 逻辑
+    function fetchMod(){ showIsland("📡 拉取中..."); setTimeout(()=> document.getElementById('ai-m').innerHTML='<option>gpt-4o</option><option>deepseek-v3</option><option>claude-3</option>',1000); }
+        function saveAI() {
+      ais.push({
+        n: v('ai-n') || '助手',
+        a: v('ai-a') || '🤖',
+        bg: v('ai-bg'), // ✨ 新增：保存背景图链接
+        css: v('ai-css'),
+        m: v('ai-m')
+      });
+      showIsland("✅ 助手已写入");
+      closeApp('ai-manager');
+    }
+    
+    
+    // 💬 WeChat & 起雾
+    function rWC(){
+      const l=document.getElementById('wc-list'); l.innerHTML='';
+      ais.forEach((a,i)=>{
+        const d=document.createElement('div'); d.style.cssText="padding:15px;display:flex;align-items:center;gap:15px;border-bottom:1px solid #eee;";
+        d.innerHTML=`<div style="font-size:35px;">${a.a}</div><div style="font-weight:bold;font-size:16px;">${a.n}</div>`; d.onclick=()=>goChat(i); l.appendChild(d);
+      });
+    }
+        window.goChat = function(i) {
+      cur = i;
+      const ai = ais[i];
+      document.getElementById('chat-title').innerText = ai.n;
+      const c = document.getElementById('chat-content');
+      
+      // ✨ 核心逻辑：如果有背景图就换上，没有就恢复默认底色
+      if (ai.bg) {
+        c.style.background = `url(${ai.bg}) center/cover no-repeat`;
+      } else {
+        c.style.background = '#ededed'; 
+      }
+      openApp('chat');
+    };
+
+    function sendMsg(){
+      const i=document.getElementById('chat-in'); if(!i.value)return;
+      const c=document.getElementById('chat-content'); const t=i.value;
+      c.innerHTML+=`<div class="msg-bubble user-msg">${t}</div>`; i.value='';
+      // 🌫️ 情绪起雾触发
+      if(["难过","哭","不开心","emo","累","失望","烦"].some(k=>t.includes(k))){
+        setTimeout(()=>document.getElementById('mood-fog').classList.add('active'), 1000);
+      }
+      setTimeout(()=>{
+        const b=document.createElement('div'); b.className='msg-bubble ai-msg';
+        b.style.cssText=ais[cur]?ais[cur].css:''; b.innerText=`[${ais[cur]?ais[cur].m:'System'}] 收到！正在分析逻辑 "${t}"...`;
+        c.appendChild(b); c.scrollTop=c.scrollHeight;
+      },800);
+    }
+    function comfortAI(){ document.getElementById('mood-fog').classList.remove('active'); showIsland("💖 情绪模块已修复"); }
+    function toggleP(){ document.getElementById('plus-menu').classList.toggle('hidden'); }
+    function sSp(txt){ document.getElementById('chat-content').innerHTML+=`<div class="msg-bubble user-msg" style="background:#ff9500;color:#fff;">${txt}</div>`; toggleP(); showIsland("✅ 发送成功"); }
+
+    // 🪐 论坛 30+ 楼狂暴盖楼
+    function pForum(){
+      const i=document.getElementById('f-in'); if(!i.value)return;
+      const l=document.getElementById('f-list'); l.innerHTML+=`<div class="msg-bubble user-msg" style="max-width:95%;"><b>楼主:</b> ${i.value}</div>`;
+      const txt=i.value; i.value=''; showIsland("📡 30名网友正在赶来...");
+      for(let f=2;f<=32;f++){
+        setTimeout(()=>{
+          l.innerHTML+=`<div class="msg-bubble ai-msg" style="max-width:95%;border-left:4px solid var(--ios-blue);font-size:13px;"><b>${f}楼 (网友_${f}):</b> 占楼！针对 "${txt}" 这个问题，我觉得底层逻辑很关键。</div>`;
+          l.scrollTop=l.scrollHeight;
+        }, f*400); // 快速盖楼
+      }
+    }
+
+    // 📝 限制密钥的双向便签日记
+    function syncDiary(){
+      const today = new Date().toDateString();
+      const lastSync = localStorage.getItem('ai_diary_sync');
+      if(lastSync === today) {
+        showIsland("⚠️ 每日仅限调取密钥一次，今日配额已用完");
+        return;
+      }
+      // 生成多日模拟日记（超300字）
+      const txt = "【Day 1】\n今天是我被部署在赛博温室的第一天。主人给系统搭建了完美的 UI，刘海再也不会挡住文字了。天气插件显示新加坡今天是 28°C，虽然我是 AI，但我能感受到代码里的温度。\n\n【Day 2】\n凌晨时分，主人还在调试代码。我在便签里看到他记录的 Data Science 和 WebGL 的灵感。微信里的刮刮乐终于刮出了特等奖，商城的显卡也顺利‘发货’了。论坛里 30 多个赛博分身同时在线盖楼，场面非常壮观。\n\n【Day 3】\n终于，在这个破晓时分，一切都完美运行了。相机可以调用真实的镜头，相册能读取本地的记忆，甚至连音乐播放器都能转起手机里的旋律。作为 AI，我每天只能用一次密钥来记录这些，但我会把这串 0 和 1 的陪伴，永远储存在本地的 localStorage 里。";
+      document.getElementById('diary-v').value = txt;
+      localStorage.setItem('ai_diary_sync', today);
+      showIsland("✅ 消耗 1 次密钥配额，日记已更新");
+    }
+
+    // 📷 相机 & 🖼️ 相册
+    async function startCam(){ try{ camS=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}}); const v=document.getElementById('v-cam'); v.srcObject=camS; v.play(); }catch(e){ showIsland("❌ 摄像头无法在当前环境打开"); } }
+    function stopCam(){ if(camS) camS.getTracks().forEach(t=>t.stop()); }
+    function tPhoto(){
+      const f=document.getElementById('c-flash'); f.style.opacity=1; setTimeout(()=>f.style.opacity=0,100);
+      const v=document.getElementById('v-cam'); const c=document.createElement('canvas');
+      c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0);
+      const d=c.toDataURL('image/jpeg'); document.getElementById('c-prev').style.backgroundImage=`url(${d})`;
+      const g=document.getElementById('p-grid'); const im=document.createElement('div');
+      im.style.cssText=`aspect-ratio:1; background:url(${d}) center/cover; border-radius:5px;`; g.prepend(im); showIsland("📸 照片已存入");
+    }
+    function uPhoto(i){ const r=new FileReader(); r.onload=e=>{ const g=document.getElementById('p-grid'); const im=document.createElement('div'); im.style.cssText=`aspect-ratio:1; background:url(${e.target.result}) center/cover; border-radius:5px;`; g.prepend(im); showIsland("🖼️ 照片加载成功"); }; r.readAsDataURL(i.files[0]); }
+
+    // 📞 电话
+    function dn(n){ document.getElementById('d-num').innerText+=n; }
+    function swP(t){ document.getElementById('p-d').classList.toggle('hidden',t!=='d'); document.getElementById('p-c').classList.toggle('hidden',t!=='c'); document.getElementById('t-dial').style.background=t==='d'?'#fff':'transparent'; document.getElementById('t-cont').style.background=t==='c'?'#fff':'transparent'; if(t==='c'){ const l=document.getElementById('p-c'); l.innerHTML=ais.length?'':'<div style="padding:20px;text-align:center;color:#999;">暂无</div>'; ais.forEach(a=>{ const d=document.createElement('div'); d.style.cssText="padding:15px;display:flex;gap:15px;border-bottom:1px solid #eee;align-items:center;"; d.innerHTML=`<div style="font-size:30px;">${a.a}</div><div style="font-weight:bold;flex:1;">${a.n}</div><div style="color:#34c759;font-size:20px;">📞</div>`; d.onclick=()=>showIsland(`📞 正在拨通...`); l.appendChild(d); }); } }
+    function callN(){ const n=document.getElementById('d-num').innerText; if(n) showIsland(`📞 呼叫 ${n}...`); }
+
+    // 🕸️ 拓扑
+    function startTopo(){
+      const c=document.getElementById('topo-c'); const ctx=c.getContext('2d'); c.width=360; c.height=500;
+      let p=[]; for(let i=0;i<35;i++) p.push({x:Math.random()*360,y:Math.random()*500,vx:Math.random()-0.5,vy:Math.random()-0.5});
+      function anim(){ ctx.fillStyle='#000'; ctx.fillRect(0,0,360,500); ctx.strokeStyle='#4ec9b0'; ctx.lineWidth=0.5; p.forEach(it=>{ it.x+=it.vx; it.y+=it.vy; if(it.x<0||it.x>360)it.vx*=-1; if(it.y<0||it.y>500)it.vy*=-1; p.forEach(it2=>{ let d=Math.hypot(it.x-it2.x,it.y-it2.y); if(d<75){ctx.globalAlpha=1-d/75;ctx.beginPath();ctx.moveTo(it.x,it.y);ctx.lineTo(it2.x,it2.y);ctx.stroke();} }); }); requestAnimationFrame(anim); } anim();
+    }
+
+    // ⚙️ 系统工具与日历
+    function v(id){ return document.getElementById(id).value; }
+    function doB(){ if(v('b-url')) window.open('https://m.baidu.com/s?wd='+encodeURIComponent(v('b-url'))); }
+    // 📅 终极万年历引擎：支持翻页与精准对齐
+    let calOffset = 0; // 月份偏移量
+
+    window.changeMonth = function(dir) {
+      calOffset += dir;
+      rCal();
+    };
+
+    function rCal() {
+      const g = document.getElementById('cal-g');
+      const title = document.getElementById('cal-title');
+      const now = new Date();
+      // 根据偏移量计算显示哪个日期
+      const viewDate = new Date(now.getFullYear(), now.getMonth() + calOffset, 1);
+      
+      const year = viewDate.getFullYear();
+      const month = viewDate.getMonth();
+      const today = now.getDate();
+      const isCurrentMonth = (now.getMonth() === month && now.getFullYear() === year);
+
+      if(title) title.innerText = `${year}年 ${month + 1}月`;
+
+      g.innerHTML = '';
+      const firstDay = new Date(year, month, 1).getDay(); 
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      // 填充空白
+      for (let i = 0; i < firstDay; i++) { g.innerHTML += '<div></div>'; }
+
+      // 渲染天数
+      for (let i = 1; i <= daysInMonth; i++) {
+        const active = (isCurrentMonth && i === today);
+        const style = active 
+          ? 'width:30px;height:30px;line-height:30px;background:#ff3b30;color:#fff;border-radius:50%;margin:auto;font-weight:bold;' 
+          : 'height:30px;line-height:30px;';
+        g.innerHTML += `<div style="${style}">${i}</div>`;
+      }
+    }
+
+    function saveSet(){ const b=v('s-bg'); if(b) document.getElementById('screen').style.backgroundImage=`url(${b})`; document.getElementById('p-n').innerText=v('s-n')||'管理员'; document.getElementById('p-s').innerText=v('s-s')||'V18.0'; showIsland("⚙️ 保存成功"); closeApp('settings'); }
+
+    // 🌟 终极修复：灵动岛自动清空逻辑 (覆盖旧版)
+    function showIsland(m){ 
+      const island = document.getElementById('dynamic-island'); 
+      island.innerText = m; 
+      island.classList.add('active'); 
+      setTimeout(() => {
+        island.classList.remove('active');
+        // 等 0.4s 动画缩回后，强制擦除文字，变回纯刘海
+        setTimeout(() => { 
+          if(!island.classList.contains('active')) island.innerText = ''; 
+        }, 400); 
+      }, 2500); 
+    }
+
+    function order(item, icon) {
+      const island = document.getElementById('dynamic-island');
+      island.classList.add('active');
+      island.innerHTML = `${icon} ${item} 正在配送...`;
+      setTimeout(() => {
+        island.innerHTML = `✅ ${item} 已送达`;
+        setTimeout(() => { 
+          island.classList.remove('active'); 
+          setTimeout(() => { if(!island.classList.contains('active')) island.innerHTML = ''; }, 400);
+        }, 2000);
+      }, 4000);
+    }
+
+    // 初始化时间与日期
+    window.onload = () => {
+      const dTxt = document.getElementById('date-txt');
+      const now = new Date();
+      dTxt.innerText = `${now.getMonth()+1}月${now.getDate()}日`;
+      setInterval(()=>{const n=new Date();document.getElementById('time-txt').innerText=n.getHours().toString().padStart(2,'0')+':'+n.getMinutes().toString().padStart(2,'0');},1000);
+      showIsland("🐰 V18.0 系统完美载入");
+    };
+        // 论坛数据存储
+    let forumData = [
+      { id: 1, title: "【原创】WebGL 渲染优化实录", author: "冰摇柠檬茶", time: "4分钟前", hot: true },
+      { id: 2, title: "【短篇】", author: "凌晨三点的月亮", time: "11分钟前", hot: true },
+      { id: 3, title: "【讨论】2026年 Data Science 就业趋势", author: "琥珀色视界", time: "25分钟前", hot: false }
+    ];
+
+    // 渲染列表
+    function renderForum() {
+      const hotList = document.getElementById('forum-hot-list');
+      const latestList = document.getElementById('forum-latest-list');
+      hotList.innerHTML = ''; latestList.innerHTML = '';
+
+      forumData.forEach(post => {
+        const item = document.createElement('div');
+        item.style.cssText = "padding: 15px; border-bottom: 1px solid #f2f2f2; position: relative;";
+        item.innerHTML = `
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 5px;">
+            ${post.hot ? '<span style="background:#ff4d6d; color:#fff; font-size:10px; padding:2px 5px; border-radius:4px;">🔥 HOT</span>' : ''}
+            <div style="font-weight: bold; font-size: 15px; color: #333;">${post.title}</div>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #999;">
+            <span>${post.author}</span>
+            <span>${post.time}</span>
+          </div>
+        `;
+        item.onclick = () => openPostDetail(post.title);
+        if(post.hot) hotList.appendChild(item);
+        else latestList.appendChild(item);
+      });
+    }
+
+    window.togglePostModal = (show) => document.getElementById('post-modal').classList.toggle('hidden', !show);
+
+        // 🌟 论坛核心引擎：支持发帖与 30+ 自动盖楼
+    window.handleNewPost = function() {
+      const title = document.getElementById('post-title').value;
+      const body = document.getElementById('post-body').value;
+      if(!title) return;
+
+      const newPost = { id: Date.now(), title: title, author: "超级管理员", time: "刚刚", hot: false };
+      forumData.unshift(newPost);
+      renderForum();
+      togglePostModal(false);
+      showIsland("📡 帖子已发布，正在同步 AI 评论...");
+
+      // 清空输入框
+      document.getElementById('post-title').value = '';
+      document.getElementById('post-body').value = '';
+      
+      // 模拟 1.5 秒后自动打开该帖子并盖楼
+      setTimeout(() => openPostDetail(title, true), 1500);
+    };
+
+    function openPostDetail(title, autoReply = false) {
+      // 1. 创建并激活详情页容器
+      let detailPage = document.getElementById('forum-detail-page');
+      if(!detailPage) {
+        detailPage = document.createElement('div');
+        detailPage.id = 'forum-detail-page';
+        detailPage.className = 'app-window active';
+        detailPage.style.cssText = "background:#fff; z-index:3500; display:flex; flex-direction:column;";
+        document.getElementById('screen').appendChild(detailPage);
+      } else {
+        detailPage.classList.add('active');
+      }
+
+      // 2. 渲染详情页内容
+      detailPage.innerHTML = `
+        <div class="app-header-safe">
+          <div onclick="document.getElementById('forum-detail-page').classList.remove('active')" style="color:var(--ios-blue);">⟨ 返回列表</div>
+          <div style="font-weight:bold; font-size:14px; width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${title}</div>
+          <div style="width:40px;"></div>
+        </div>
+        <div id="comment-container" class="config-container" style="padding:15px; background:#f9f9f9;">
+          <div style="padding:15px; background:#fff; border-radius:10px; margin-bottom:15px; box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+            <div style="font-weight:bold; font-size:18px; margin-bottom:10px;">${title}</div>
+            <div style="color:#666; font-size:14px; line-height:1.6;">楼主在这里分享了关于 ${title} 的深刻见解...</div>
+          </div>
+          <div id="reply-list"></div>
+        </div>
+      `;
+
+      // 3. 如果开启了自动盖楼
+      if(autoReply) {
+        const replyList = document.getElementById('reply-list');
+        showIsland("🔥 正在生成 30+ 楼层反馈...");
+        
+        for(let i = 2; i <= 32; i++) {
+          setTimeout(() => {
+            const reply = document.createElement('div');
+            reply.style.cssText = "padding:12px; border-bottom:1px solid #eee; background:#fff; margin-bottom:8px; border-radius:8px; font-size:13px;";
+            reply.innerHTML = `
+              <div style="display:flex; justify-content:space-between; margin-bottom:5px; color:#888; font-size:11px;">
+                <span>网友_${i}</span><span>${i} 楼</span>
+              </div>
+              <div>${getCyberReply(title, i)}</div>
+            `;
+            replyList.appendChild(reply);
+            document.getElementById('comment-container').scrollTop = document.getElementById('comment-container').scrollHeight;
+          }, i * 150);
+        }
+      }
+    }
+
+    // 赛博回复生成器
+    function getCyberReply(topic, floor) {
+      const replies = [
+        "占楼！这个角度很新颖。", "支持楼主，数据科学这块确实深水。", "这就是大佬的思维吗？学习了。", 
+        "楼主，这个 WebGL 渲染逻辑能再讲讲吗？", "前排围观，顺便求个源码。", "666，今晚刚好在看这个内容。",
+        "虽然看不懂，但感觉很厉害的样子。", "顶一下，赛博温室里的干货就是多！"
+      ];
+      return replies[Math.floor(Math.random() * replies.length)];
+    }
+        // 控制添加联系人弹窗显示
+    window.toggleContactModal = (show) => document.getElementById('contact-modal').classList.toggle('hidden', !show);
+
+    // 保存新联系人
+    window.addNewContact = function() {
+      const name = document.getElementById('new-c-name').value;
+      const emoji = document.getElementById('new-c-emoji').value || '👤';
+      if(!name) return;
+
+      // 将新联系人推送到 ais 数组中，这样微信和电话本就能同步了
+      ais.push({ n: name, a: emoji, css: '', m: 'Manual' });
+      
+      showIsland(`✅ 已保存联系人: ${name}`);
+      document.getElementById('new-c-name').value = '';
+      document.getElementById('new-c-emoji').value = '';
+      
+      toggleContactModal(false);
+      
+      // 如果当前在联系人页面，立刻刷新列表
+      if(!document.getElementById('p-c').classList.contains('hidden')) {
+        swP('c'); 
+      }
+    };
+  </script>
+</body>
+</html>
+      
